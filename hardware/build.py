@@ -44,6 +44,7 @@ for s in sets:
         npz = os.path.join(out, "round.npz")
         run(src("v2", "build_round.py"), npz, *overrides)
         run(src("v2", "export_round.py"), npz, out)
+        run(src("v2", "test_coupons.py"), npz, out)
         if renders:
             os.makedirs(os.path.join(out, "renders"), exist_ok=True)
             run(src("v2", "render_round.py"), npz, os.path.join(out, "renders"))
