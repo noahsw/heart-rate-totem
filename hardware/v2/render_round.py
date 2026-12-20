@@ -4,7 +4,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from render3d import Camera, render, autocrop, Annot
 P = np.load(sys.argv[1]); OUT = sys.argv[2]
 (RM, R_BACK, R_GI, R_GO, R_SI, R_SO, R_CO, R_CI, H, BORDER, PW, EDGE, LX, BASE_T, NUT_Z, SHOULDER, COLLAR_TOP,
- BAT_X, BAT_Y0, BAT_Y1, BAT_Z0, BAT_Z1, BOARD_Y, R_RO) = P["params"]
+ BAT_X, BAT_Y0, BAT_Y1, BAT_Z0, BAT_Z1, BOARD_Y, R_RO, PH, PX_ROWS, SEAM_Z) = P["params"]
+PX_ROWS = int(PX_ROWS)
 BLACK, WHITE, PANEL, PETG = (58, 58, 63), (236, 236, 230), (30, 30, 34), (40, 40, 46)
 PERIM = 4 * LX + 2 * np.pi * RM
 
@@ -35,13 +36,13 @@ def hue(t):
     t = t % 1.0; k = np.array([0, 1 / 3, 2 / 3])
     c = np.clip(np.abs(((t + k) % 1.0) * 6 - 3) - 1, 0, 1)
     return tuple(int(40 + 215 * v) for v in c)
-sheet = sring(R_BACK, R_GI, PW, BORDER)
+sheet = sring(R_BACK, R_GI, PH, BORDER)
 leds = {}
 for p in range(6):
     for i in range(16):
         s = 160 * p + EDGE + 10 * i
         col = hue(s / PERIM)
-        for j in range(16):
+        for j in range(PX_ROWS):
             z = BORDER + EDGE + 10 * j
             b = place(s, box(R_GI, R_GI + 2.5, -3.2, 3.2, z - 3.2, z + 3.2))
             leds.setdefault(col, m.Manifold()); leds[col] = leds[col] + b
@@ -70,20 +71,22 @@ ALU, BAT, BRD = (160, 160, 168), (60, 100, 165), (30, 120, 80)
 # ---------- 1. assembled ----------
 sc = [part(skin, WHITE), part(cap, BLACK), part(base, BLACK), part(nut, PETG, shine=0.2), part(pole, ALU, shine=0.4),
       part(bush, PETG), part(clamp, (25, 25, 25), shine=0.3)]
-cam = Camera(-35, 3, 1900, target=(0, 0, 40), W=1800, H=1500)
+cam = Camera(-35, 3, 2100, target=(0, 0, 80), W=1800, H=1700)
 img = render(sc, cam); a = Annot(img, cam)
 a.label((0, 0, NUT_Z + 30), (1350, 160), "Thumb nut", "hand-tight, no tools")
-a.label((-60, -R_SO, 120), (120, 300), "White skin", "three pieces, seams on panel seams", anchor="r")
-a.label((0, -19.5, -26), (1350, 1250), "Bike clamp", "same ROCKBROS as v1")
+a.label((-60, -R_SO, 160), (120, 300), "White skin", "three pieces, seams on panel seams", anchor="r")
+a.label((0, -19.5, -26), (1350, 1450), "Bike clamp", "same ROCKBROS as v1")
 img = autocrop(img); img.save(os.path.join(OUT, "v2-assembled.png"))
 
 # ---------- 2. lit, skin off ----------
 sc = [part(core, BLACK), part(cap, BLACK), part(base, BLACK), part(nut, PETG, shine=0.2), part(pole, ALU, shine=0.4), part(bush, PETG)]
 for g in grids: sc.append(part(g, BLACK))
 sc.append(part(sheet, PANEL)); sc += led_parts()
-cam = Camera(-62, 12, 1900, target=(0, 0, 40), W=1800, H=1500)
+cam = Camera(-62, 12, 2100, target=(0, 0, 80), W=1800, H=1700)
 img = render(sc, cam); a = Annot(img, cam)
-a.label((R_GO * np.cos(np.radians(-40)), R_GO * np.sin(np.radians(-40)), 150), (1450, 250), "Six panels", "each bends only 60 deg")
+a.label((R_GO * np.cos(np.radians(-40)), R_GO * np.sin(np.radians(-40)), 90), (1450, 700), "Six 16x16 panels", "each bends only 60 deg")
+if PX_ROWS > 16:
+    a.label((R_GO * np.cos(np.radians(-40)), R_GO * np.sin(np.radians(-40)), SEAM_Z + 40), (1450, 250), "Three 8x32 panels", "the ring on top, 8 px tall")
 img = autocrop(img); img.save(os.path.join(OUT, "v2-lit-no-skin.png"))
 
 # ---------- 3. inside: cap lifted, near core half and grids cut away ----------
@@ -92,7 +95,7 @@ far = box(-400, 400, 0, 400, -100, 400)
 sc = [part(base, BLACK), part(parts["spine"], PETG), part(battery, BAT), part(board, BRD), part(pole, ALU, shine=0.4), part(bush, PETG),
       part(core ^ far, BLACK),
       part(cap.translate([0, 0, 170]), BLACK), part(nut.translate([0, 0, 250]), PETG, shine=0.2)]
-cam = Camera(-90, 30, 1900, target=(0, 0, 100), W=1800, H=1700)
+cam = Camera(-90, 30, 2300, target=(0, 0, 160), W=1800, H=2000)
 img = render(sc, cam); a = Annot(img, cam)
 a.label((0, -18, 150), (120, 330), "Spine (PETG)", "tube + battery tray in one", anchor="r")
 a.label((-60, BAT_Y0, BAT_Z1 - 10), (120, 760), "Anker 537", "on its edge beside the pole", anchor="r")
@@ -109,12 +112,48 @@ sc = [part(parts["spine"] ^ half ^ box(-60, 60, -400, 400, -60, 400), (120, 120,
 tip = (m.Manifold.cylinder(24.4, 9.5, 9.5, 48).translate([0, 0, COLLAR_TOP]) + m.Manifold.cylinder(25, 12.55, 12.55, 48).translate([0, 0, SHOULDER]) +
        m.Manifold.cylinder(12.6, 14.25, 14.25, 48).translate([0, 0, SHOULDER - 12.6]) + m.Manifold.cylinder(400, 9.6, 9.6, 48).translate([0, 0, SHOULDER - 412.6]))
 sc.append(part(tip ^ box(-400, 400, 0, 400, -60, 400), (200, 175, 120), shine=0.3))
-cam = Camera(-90, 0, 1500, target=(0, 0, 85), W=2100, H=2100, ortho=True, scale=2.6)
+cam = Camera(-90, 0, 1500, target=(0, 0, 125), W=2100, H=2400, ortho=True, scale=2.3)
 img = render(sc, cam); a = Annot(img, cam)
 a.label((0, 0, NUT_Z + 20), (1570, 120), "Thumb nut", "on the pole's mop thread")
 a.label((12.5, 0, COLLAR_TOP - 10), (1570, 420), "Silver collar", "snug in the tube top")
 a.label((14.3, 0, SHOULDER), (1570, 620), "Head rests here", "on the wider section")
-a.label((-15.5, 0, 20), (300, 1350), "Bushing halves", "grip the thin tube", anchor="r")
-a.label((19.5, 0, -26), (1570, 1500), "Bike clamp", "squeezes the bushing")
+a.label((-15.5, 0, 20), (300, 1900), "Bushing halves", "grip the thin tube", anchor="r")
+a.label((19.5, 0, -26), (1570, 2100), "Bike clamp", "squeezes the bushing")
 img = autocrop(img); img.save(os.path.join(OUT, "v2-pole-joint-section.png"))
 print("ok")
+
+# ---------- 5. how it joins: exploded ----------
+def rad(mf, phi_deg, d):
+    a = np.radians(phi_deg); return mf.translate([d * np.cos(a), d * np.sin(a), 0])
+DX = 130.0                                                         # core / base / cap halves pulled apart along x
+coreA, coreB = parts["core_half"].translate([DX, 0, 0]), flip(parts["core_half"]).translate([-DX, 0, 0])
+baseA, baseB = parts["base_half"].translate([DX, 0, -110]), flip(parts["base_half"]).translate([-DX, 0, -110])
+capA, capB = parts["cap_half"].translate([DX, 0, 150]), flip(parts["cap_half"]).translate([-DX, 0, 150])
+sc = [part(baseA, BLACK), part(baseB, BLACK), part(coreA ^ far, BLACK), part(coreB ^ far, BLACK),
+      part(capA, BLACK), part(capB, BLACK), part(parts["spine"].translate([0, 0, -40]), PETG),
+      part(nut.translate([0, 0, 270]), PETG, shine=0.2)]
+for p, gsec in enumerate(grids):                                   # far-side grids only, pushed outward on their own half
+    phi = 60.0 - 60 * p
+    if np.sin(np.radians(phi)) > 0.1 and np.cos(np.radians(phi)) < 0:   # left half only, so the right core stays in view
+        sc.append(part(rad(gsec, phi, 70).translate([-DX, 0, 40]), BLACK))
+sk = parts["skin_third"].rotate([0, 0, -120])                       # one skin third, pulled out to the right
+sc.append(part(rad(sk, -90, 140).translate([DX + 230, 0, 40]), WHITE))
+cam = Camera(-90, 14, 3200, target=(0, 0, 110), W=2400, H=2300)
+img = render(sc, cam); a = Annot(img, cam)
+a.label((DX + R_CI * np.cos(np.radians(40)), R_CI * np.sin(np.radians(40)), H * 0.55), (1950, 760), "Core halves", "bolt at both seams; panels stick on with hook-and-loop")
+GP = point_g = ((R_GO + 70) * np.cos(np.radians(150)) - DX, (R_GO + 70) * np.sin(np.radians(150)), 40 + H * 0.7)
+a.label(GP, (380, 760), "Grids", "drop onto 2 pegs each, no screws", anchor="r")
+a.label((-DX - 120, 60, -110), (380, 1900), "Base halves", "the spine and core screw down into them", anchor="r")
+a.label((0, -40, -40 + 60), (1100, 2180), "Spine", "8 screws up from under the base")
+a.label((DX + 230, -R_SO - 140, 120), (1950, 1500), "Skin", "slots into the base rim, cap rim holds the top")
+a.label((DX + 60, 0, H + 150 + 2), (1950, 260), "Cap halves", "2 screws, magnets locate it")
+a.label((0, 0, NUT_Z + 270 + 30), (1100, 90), "Thumb nut", "holds it all to the pole")
+img = autocrop(img); img.save(os.path.join(OUT, "v2-how-it-joins.png"))
+print("ok joins")
+
+# ---------- 6. from below: what the crowd sees looking up ----------
+sc = [part(skin, WHITE), part(cap, BLACK), part(base, BLACK), part(nut, PETG, shine=0.2), part(pole, ALU, shine=0.4),
+      part(bush, PETG), part(clamp, (25, 25, 25), shine=0.3)]
+cam = Camera(-35, -32, 2100, target=(0, 0, 60), W=1800, H=1700)
+img = render(sc, cam); img = autocrop(img); img.save(os.path.join(OUT, "v2-from-below.png"))
+print("ok below")
