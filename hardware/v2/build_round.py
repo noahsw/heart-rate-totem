@@ -1,4 +1,5 @@
-"""Totem v2 (round): six 16x16 panels round a drum, pole up a center tube, thumb nut on top.
+"""Totem v2 (round): six 16x16 panels round a drum, a ring of three 8x32 panels on top (Nov 25: Noah chose
+24 px tall), pole up a center tube, thumb nut on top. Pass --tall16 to build the older 16 px tall drum.
 
 Noah switched from the oval to a round drum on Nov 22: no tight bends, readable from every side.
 Assembled coordinates (mm): z=0 is the top of the base plate, the pole axis is x=y=0. Panel p covers
@@ -15,12 +16,13 @@ Parts
   grid_sector  pixel grid for one panel, 60 deg of the drum (print 6)
   skin_third   white diffuser, 120 deg (print 3)
   ft_top, ft_bottom  fit tests for the pole top + nut and the bushing + clamp
-Usage: python3 build_round.py OUT_NPZ
+Usage: python3 build_round.py OUT_NPZ [--tall16]
 """
 import sys, numpy as np, manifold3d as m
 
 OUT = sys.argv[1]
 SEG = 96
+PX_ROWS = 16 if "--tall16" in sys.argv else 24   # 24 = 16x16 panels + a ring of 8x32 panels (80 mm) on top
 # ---------- panel stack (same as v1) ----------
 PITCH, EDGE, FACE_T = 10.0, 5.0, 0.47
 PW = 2 * EDGE + 15 * PITCH                      # 160
@@ -35,9 +37,12 @@ R_SO = R_SI + SKIN_T
 R_RI = R_SI + 0.84 + 0.3
 R_RO = R_RI + 1.6
 R_CO = R_BACK - 0.8
-R_CI = R_CO - 1.6
+CORE_T = 1.6
+R_CI = R_CO - CORE_T
 BORDER = 7.0
-H = PW + 2 * BORDER                             # 174: core height, cap sits on it
+PH = PITCH * PX_ROWS                            # 160 or 240: lit band height
+SEAM_Z = BORDER + PW                            # where the 16x16 panels meet the 8x32 ring
+H = PH + 2 * BORDER                             # 254 (174 for 16 tall): core height, cap sits on it
 HT = H - 0.4
 FIN, HALF_FIN, SEAM_GAP = 0.8, 0.6, 0.1
 SEAM_FIN = 2 * HALF_FIN + SEAM_GAP
@@ -114,7 +119,7 @@ for p in range(6):
         t = SEAM_FIN if k == 0 else FIN
         band += place(sf, box(R_GI - 0.03, R_GO + 0.03, -t / 2, t / 2, 0, HT))
 rows = m.Manifold()
-for k in range(15):
+for k in range(PX_ROWS - 1):
     zr = BORDER + EDGE + PITCH * k + PITCH / 2
     rows += sring(R_GI, R_GO, ROW, zr - ROW / 2)
 rows += sring(R_GI, R_GO, BORDER + ROW / 2, 0)
@@ -122,7 +127,7 @@ rows += sring(R_BACK + 0.2, R_GO, BORDER, 0)                       # lip under t
 rows += sring(R_GI, R_GO, HT - (H - BORDER - ROW / 2), H - BORDER - ROW / 2)
 band += rows
 notch = m.Manifold()
-nz = [BORDER + EDGE + PITCH * k + PITCH / 2 for k in range(15)]
+nz = [BORDER + EDGE + PITCH * k + PITCH / 2 for k in range(PX_ROWS - 1)]
 nb = box(R_GI - 0.5, R_GI + CAP_NOTCH_D, -CAP_NOTCH_W / 2, CAP_NOTCH_W / 2, 0, 1)
 for p in range(6):
     for j in range(16):
@@ -131,7 +136,9 @@ for p in range(6):
         for zc in nz:
             loc += box(R_GI - 0.5, R_GI + CAP_NOTCH_D, -CAP_NOTCH_W / 2, CAP_NOTCH_W / 2, zc - ROW / 2 - 0.2, zc + ROW / 2 + 0.2)
         loc += box(R_GI - 0.5, R_GI + CAP_NOTCH_D, -CAP_NOTCH_W / 2, CAP_NOTCH_W / 2, BORDER - 0.2, BORDER + 1.4)
-        loc += box(R_GI - 0.5, R_GI + CAP_NOTCH_D, -CAP_NOTCH_W / 2, CAP_NOTCH_W / 2, BORDER + PW - 1.4, BORDER + PW + 0.2)
+        loc += box(R_GI - 0.5, R_GI + CAP_NOTCH_D, -CAP_NOTCH_W / 2, CAP_NOTCH_W / 2, BORDER + PH - 1.4, BORDER + PH + 0.2)
+        if PX_ROWS > 16:                       # both panel edges meet at the ring seam
+            loc += box(R_GI - 0.5, R_GI + CAP_NOTCH_D, -CAP_NOTCH_W / 2, CAP_NOTCH_W / 2, SEAM_Z - 1.4, SEAM_Z + 1.4)
         notch += place(s, loc)
 band -= notch
 PEG_S = (40.0, 120.0)                                              # panel-relative peg positions
@@ -286,7 +293,8 @@ keep = (sring(R_CI - 6, R_RO + 1, 60, -20) + cyl(R_TUBE + 8, 60, -20) + dots(PLA
         + dots(c2(BOARD_POSTS), 7.5)
         + sum((box(sx * 30 - 6, sx * 30 + 6, sy * 63, sy * 127, -20, 40) if sy > 0 else box(sx * 30 - 6, sx * 30 + 6, -127, -63, -20, 40) for sx in (1, -1) for sy in (1, -1)), m.Manifold())
         + spokes(SPOKE_A, 10, 0, R_CI, -20, 40) + box(-5, 5, -200, 200, -20, 40))
-base -= (hexholes(R_CI - 6) - keep)
+if PX_ROWS == 16:
+    base -= (hexholes(R_CI - 6) - keep)                            # tall drum: solid floor (Nov 25: looks finished from below, no light leaks)
 base += sring(R_RI, R_RO, BORDER)                                  # rim that holds the skin and grid feet
 for p in range(6):
     for ps in PEG_S:
@@ -314,11 +322,18 @@ parts["base_half"] = half(base)
 
 # =============== core half: open frame ===============
 core = sring(R_CI, R_CO, H) + sring(R_CI, R_BACK, BORDER)
-WIN_W = 33.0
+WIN_W = 33.0 if PX_ROWS == 16 else 44.0
+WIN_C = (20.0, 60.0, 100.0, 140.0) if PX_ROWS == 16 else (40.0, 120.0)   # tall: 2 windows per panel, 36 mm posts on seams and centres
 for p in range(6):
-    for c in (20.0, 60.0, 100.0, 140.0):                           # bars at every 40 mm, on the seams and centres
-        for z0, z1 in ((14.0, 84.0), (92.0, 158.0)):
+    for c in WIN_C:
+        for z0, z1 in (((14.0, 84.0), (92.0, 158.0)) if PX_ROWS == 16 else ((14.0, 84.0), (92.0, 158.0), (176.0, 238.0))):
             core -= place(160 * p + c, window(WIN_W, z0, z1, R_CI - 1, R_BACK + 1))
+if PX_ROWS > 16:                                                    # Nov 25: v1's thin posts flexed and cracked. Wide posts
+    for p in range(6):                                             # (36 mm) plus a full-height rib behind each one, except at the
+        for c in (0.0, 80.0):                                      # x=0 split, where the bolted flanges already stiffen the wall
+            sc = 160 * p + c
+            if sc in (0.0, 480.0): continue
+            core += place(sc, box(R_CI - 6.0, R_CI + 0.5, -0.8, 0.8, 8.0, H - 9.0))   # stops under the cap ribs
 for p_s in CORE_TAB_S:
     tab = place(p_s, box(R_CI - 12, R_CI + 0.5, -6, 6, 0, 8)) ^ stad(R_CI + 0.5, 20, -1)
     core += tab
@@ -333,7 +348,7 @@ for (x, y) in MAG_PTS:                                             # magnet boss
     core += boss.translate([x, y, 0]) ^ stad(R_CO, H + 1, -1)
     core -= cyl(MAG_D / 2, MAG_T + 1.2 + 1, H - MAG_T - 1.2, 48).translate([x, y, 0])
 FL_T, FL_D, FL_Z0 = 4.0, 12.0, 24.0
-FL_BOLTS_Z = (44.0, 100.0, 156.0)
+FL_BOLTS_Z = (44.0, 100.0, 156.0) if PX_ROWS == 16 else (44.0, 100.0, 156.0, 212.0)
 def flange(sx, sy):
     x0, x1 = sorted((sx * 0.05, sx * FL_T))
     y0, y1 = sorted((sy * (R_CI + 0.5), sy * (R_CI - FL_D)))
@@ -363,7 +378,8 @@ POST_PTS = c2([(20.0, FIN_Y), (64.0, FIN_Y), (20.0, -FIN_Y), (64.0, -FIN_Y)])
 ckeep = (sring(R_CI - 4, R_RO + 1, 60, H - 20) + cyl(38.0, 60, H - 20) + dots(MAG_PTS, 8.5, H - 20) + dots(POST_PTS, 7, H - 20)
          + dots([(0, CJ_Y), (0, -CJ_Y)], 11, H - 20)
          + spokes(SPOKE_A, 10, 0, R_CI, H - 20, H + 20) + box(-5, 5, -200, 200, H - 20, H + 20))
-cap -= (hexholes(R_CI - 4, z0=H - 10) - ckeep)
+if PX_ROWS == 16:
+    cap -= (hexholes(R_CI - 4, z0=H - 10) - ckeep)                 # tall drum: solid roof, so drizzle can't reach battery or board
 cap += sring(R_RI, R_RO, BORDER, H - BORDER)                       # rim over the grid and skin
 RIB_H = 8.0
 cap += spokes(SPOKE_A, 3, 40, R_CI - 3, H - RIB_H, H)
@@ -375,7 +391,12 @@ for (x, y) in MAG_PTS:
     LIP -= cyl(9.5, 20, H - 10).translate([x, y, 0])
 cap += LIP
 for (x, y) in POST_PTS:                                            # posts stop the battery lifting
-    if x > 0: cap += cyl(3.5, H - BAT_Z1 - 3.0, BAT_Z1 + 3.0, 32).translate([x, y, 0])
+    if PX_ROWS == 16:
+        if x > 0: cap += cyl(3.5, H - BAT_Z1 - 3.0, BAT_Z1 + 3.0, 32).translate([x, y, 0])
+    elif x > 40:                                                   # tall drum: one hollow post per battery end, 16 cm long
+        L = H - BAT_Z1 - 3.0
+        cap += (cyl(5.5, L, BAT_Z1 + 3.0, 40) - cyl(3.3, L - 4.0, BAT_Z1 + 3.0 - 1.0, 32)
+                + m.Manifold.cylinder(10.0, 11.0, 5.5, 40).translate([0, 0, H - 10.0])).translate([x, y, 0])
 cap -= cyl(CAP_HOLE, 20, H - 10)
 for sy in (1, -1):
     yb, zb = sy * CJ_Y, H - RIB_H / 2
@@ -439,5 +460,5 @@ for name, man in parts.items():
     bb = v.max(0) - v.min(0)
     print(f"{name:15s} vol={man.volume() / 1000:6.1f} cm3 size={np.round(bb, 1)} genus={man.genus()} status={man.status()}")
 out["params"] = np.array([RM, R_BACK, R_GI, R_GO, R_SI, R_SO, R_CO, R_CI, H, BORDER, PW, EDGE, LX, BASE_T, NUT_Z, SHOULDER, COLLAR_TOP,
-                          BAT_X, BAT_Y0, BAT_Y1, BAT_Z0, BAT_Z1, BOARD_C[1], R_RO])
+                          BAT_X, BAT_Y0, BAT_Y1, BAT_Z0, BAT_Z1, BOARD_C[1], R_RO, PH, PX_ROWS, SEAM_Z])
 np.savez_compressed(OUT, **out)
